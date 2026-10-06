@@ -1,0 +1,9 @@
+# Operator-supplied Apple firmware-derived input
+/input/*.raw
+
+# Generated firmware-derived patch output
+/output/*.raw
+
+# Python build/test by-products
+__pycache__/
+*.py[cod]
