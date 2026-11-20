@@ -1,8 +1,8 @@
 # XSBOOT iBSS Patcher
 
-The XSBOOT iBSS Patcher produces a patched raw iBSS for the iPhone XS
-(`iPhone11,2`, board `D321AP`). Its supported profile prepares the Recovery
-`go` handoff to a compatible XSBOOT payload.
+The XSBOOT iBSS Patcher produces the default screen-enabled, quiesce-skip raw
+iBSS for iPhone XS (`iPhone11,2`, board `D321AP`). Its profile prepares the
+Recovery `go` handoff to XSBOOT while skipping `platform_quiesce_hardware`.
 
 The patcher is an offline image transformation tool. It does not install Linux,
 exploit or unlock a device, sign or personalize firmware, or flash or boot the
@@ -14,7 +14,7 @@ You need:
 
 - Python 3 and AArch64 GNU binutils. Debian/Ubuntu users can install these with
   `sudo apt install python3 binutils-aarch64-linux-gnu`.
-- This project downloaded and unpacked on your computer.
+- A local copy of this repository.
 
 ## Download the supported input (Linux)
 
@@ -42,25 +42,25 @@ python3 src/ibss_patcher.py
 On success, the patched raw image is written to:
 
 ```text
-output/ibss-patched.raw
+output/ibss-linux-quiesce-skip.raw
 ```
 
-The expected output is 2,271,600 bytes with SHA-256
-`4deaab26918c0a6cec874e24a63651b1eeb7810d9ec2db5d41615fa765d9c098`.
-The patcher reports the input and output hashes. The expected output identity
-is documented in [What this patch supports](docs/patch-contract.md); do not use
-an output that fails this check.
-
-## TODOs
-- Compatability with other devices (not only iPhone XS)
+The output is 2,271,600 bytes. The patcher checks each original instruction
+before replacement, prints the incoming iBSS identity and changed ranges, and
+does not require a generated-output hash. The default profile includes the
+screen-preservation and framebuffer metadata handoff, and NOPs the call to
+`platform_quiesce_hardware` at raw offset `0x5f59c`.
 
 ## Compatibility and limitations
 
-The output is one component of a boot chain and requires a compatible XSBOOT
-payload. It is not an IPSW, signed restore image, or standalone boot image. This
-repository does not currently provide the other boot-chain components or a
-device flashing procedure. Compatibility is limited to the exact input/profile
-described here; support for other iBSS versions is tracked in [`TODO.md`](TODO.md).
+Skipping quiesce leaves iBSS-managed hardware state active across the handoff;
+it is a device-specific experimental profile. The output is one component of a
+boot chain and requires a compatible XSBOOT payload. It is not an IPSW, signed
+restore image, or standalone boot image. This repository does not currently
+provide the other boot-chain components or a device flashing procedure.
+Compatibility is limited to the exact input and profile described here. Other
+iBSS versions and other devices are not supported; the open limitations are
+tracked in [`TODO.md`](TODO.md).
 
 For implementation, test, and contribution details, see
 [`DEVELOPMENT.md`](DEVELOPMENT.md).

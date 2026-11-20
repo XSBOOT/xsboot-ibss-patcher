@@ -31,7 +31,7 @@ except ImportError:  # pragma: no cover - optional host verification dependency
     Uc = None
 
 
-class SkipMode0CleanupTests(unittest.TestCase):
+class DefaultLinuxProfileTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         # Synthetic fixture: no Apple firmware is needed or redistributed.
@@ -60,15 +60,26 @@ class SkipMode0CleanupTests(unittest.TestCase):
         cls.patched = candidate.build_image(
             cls.source, skip_mode0_cleanup_helper=True)
 
-    def test_default_output_preserves_existing_candidate(self) -> None:
+    def test_default_profile_skips_platform_quiesce(self) -> None:
         self.assertEqual(len(self.baseline), candidate.IMAGE_SIZE)
-        self.assertNotEqual(hashlib.sha256(self.baseline).hexdigest(),
-                            hashlib.sha256(self.source).hexdigest())
+        self.assertNotEqual(self.baseline, self.source)
+        self.assertEqual(
+            struct.unpack_from("<I", self.baseline, 0x5F59C)[0],
+            0xD503201F,
+        )
         self.assertEqual(
             struct.unpack_from("<I", self.baseline,
                                candidate.CLEANUP_CALL)[0],
             candidate.CLEANUP_CALL_WORD,
         )
+
+    def test_rejects_changed_platform_quiesce_call(self) -> None:
+        altered = bytearray(self.source)
+        struct.pack_into("<I", altered, 0x5F59C, 0xD503201F)
+        with patch.object(candidate, "IMAGE_SHA256",
+                          hashlib.sha256(altered).hexdigest()):
+            with self.assertRaisesRegex(ValueError, "0x5f59c"):
+                candidate.build_image(bytes(altered))
 
     def test_only_mode0_switch_entry_skips_shared_cleanup_path(self) -> None:
         self.assertEqual(

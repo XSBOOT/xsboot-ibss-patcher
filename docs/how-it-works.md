@@ -1,6 +1,6 @@
 # How the patcher works
 
-This document describes the one supported patch profile at a high level. It is
+This document describes the default patch profile at a high level. It is
 not a procedure for booting, flashing, signing, or exploiting a device. The
 patcher operates only on a local, operator-supplied raw iBSS file and writes a
 separate local output file.
@@ -10,17 +10,17 @@ separate local output file.
 ```text
 supported raw iBSS
         |
-        | identity and byte checks
+         | canonical incoming identity and patch-site checks
         v
 checked in-place changes + assembled hook
         |
-        | output hash check
+         | range and cave validation
         v
 patched raw iBSS
 ```
 
-The public command always builds the same screen-enabled, pre-SVC-7 framebuffer
-handoff profile. It is specific to the iPhone XS (`iPhone11,2`) board `D321AP`
+The public command always builds the same screen-enabled, quiesce-skip,
+pre-SVC-7 framebuffer handoff profile. It is specific to the iPhone XS (`iPhone11,2`) board `D321AP`
 input identified in [Supported input and output](patch-contract.md). It is not a
 general iBSS patcher and does not accept other iBSS versions.
 
@@ -50,6 +50,7 @@ The supported profile makes these fixed changes:
 |---|---|---|
 | `0x3164` | `cbz` to unconditional branch | Changes the image-verifier branch. |
 | `0x3220` | `mov x2,x19` to `mov x2,x22` | Selects the handoff target register. |
+| `0x5f59c` | `bl platform_quiesce_hardware` to NOP | Keeps iBSS-managed hardware active across `go`. |
 | `0x88358..0x88360` | routine entry to `mov w0,#0; ret` | Avoids the identified display-shutdown routine. |
 
 These descriptions identify the behavior relevant to the profile; they do not
@@ -100,17 +101,13 @@ path for that case, and otherwise forwards execution to the original vector
 continuation. This makes a failed metadata read leave the mailbox unpublished
 rather than turning it into a captured record.
 
-## 5. Deterministic output and write safety
+## 5. Output validation and write safety
 
-After building the profile, the patcher requires the output SHA-256 to equal:
-
-```text
-4deaab26918c0a6cec874e24a63651b1eeb7810d9ec2db5d41615fa765d9c098
-```
-
-It prints the input/output identities and the exact changed byte ranges. In
-normal mode it writes `output/ibss-patched.raw`; with `--check-only`, it performs
-all validation and build checks without writing an output file.
+There is no generated-output hash gate. The builder checks expected original
+instruction words, zero-filled caves, assembled-hook bounds, and emits the exact
+changed byte ranges. It prints the incoming identity and output size. In normal
+mode it writes `output/ibss-linux-quiesce-skip.raw`; with `--check-only`, it performs all
+validation and build checks without writing an output file.
 
 An explicit `--output` path is allowed, but the tool rejects a path resolving to
 the input file, including an existing symlink or hardlink alias. This prevents a

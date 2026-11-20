@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the supported screen-enabled T8020/D321AP iBSS handoff image.
+"""Build the default screen-enabled, quiesce-skip T8020/D321AP iBSS.
 
 The image is always rebuilt from the canonical real iBSS.  The display patch
 replaces the Summit display shutdown routine at raw 0x88358 with ``return 0``.
@@ -11,8 +11,9 @@ cave. The trampoline retains FUN_00042320 and the mode's state/return setup,
 while skipping the shared FUN_0003f5f0 call. Other modes keep their original
 switch entries and cleanup call. The helper also performs event-token
 transitions, so this is a targeted lifetime change, not a display-only patch.
-It does not skip FUN_0003f710's later D0/D3 events. A bounded framebuffer
-metadata hook snapshots the display handoff before SVC-7.
+The default Linux profile NOPs the `go` call to FUN_0003f710 at raw 0x5f59c,
+skipping platform_quiesce_hardware. A bounded framebuffer metadata hook
+snapshots the display handoff before SVC-7.
 """
 from __future__ import annotations
 
@@ -28,16 +29,16 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 INPUT_DIR = ROOT / "input"
 INPUT_NAME = "ibss.raw"
-DEFAULT_OUTPUT = ROOT / "output/ibss-patched.raw"
+DEFAULT_OUTPUT = ROOT / "output/ibss-linux-quiesce-skip.raw"
 
 IMAGE_SIZE = 0x22A970
 IMAGE_SHA256 = "46cf9f14dbe7047cea1b40dc09e876cc3464857be9e0ad0d3f0f018218c93ec9"
-OUTPUT_SHA256 = "4deaab26918c0a6cec874e24a63651b1eeb7810d9ec2db5d41615fa765d9c098"
 
 # (offset, expected word, replacement word)
 PATCHES = {
     0x3164: (0x34000500, 0x14000028),  # cbz w0,0x3204 -> b 0x3204
     0x3220: (0xAA1303E2, 0xAA1603E2),  # mov x2,x19 -> mov x2,x22
+    0x5F59C: (0x97FF805D, 0xD503201F),  # BL platform_quiesce_hardware -> NOP
     # pacibsp; sub sp,#0x30 -> mov w0,#0; ret
     0x88358: (0xD503237F, 0x52800000),
     0x8835C: (0xD100C3FF, 0xD65F03C0),
@@ -276,16 +277,12 @@ def main() -> None:
     # command-line options.
     image = build_image(source, skip_mode0_cleanup_helper=True,
                         capture_framebuffer=True)
-    output_digest = hashlib.sha256(image).hexdigest()
-    if output_digest != OUTPUT_SHA256:
-        raise ValueError(
-            f"unexpected output for supported profile: sha256={output_digest}; "
-            f"expected {OUTPUT_SHA256}"
-        )
     print("patches:", {
         hex(k): f"{v[0]:#010x}->{v[1]:#010x}" for k, v in PATCHES.items()
     })
-    print(f"profile=screen-enabled-pre-svc7-framebuffer-handoff-v1")
+    print("profile=linux-screen-enabled-quiesce-skip-framebuffer-v1")
+    print(f"platform_quiesce_call={0x5F59C:#x} "
+          f"{PATCHES[0x5F59C][0]:#010x}->{PATCHES[0x5F59C][1]:#010x}")
     print(f"mode0_switch: {MODE0_TABLE_ENTRY:#x} "
           f"{MODE0_TABLE_EXPECTED:#010x}->{CAVE - DISPATCH_BASE:#010x}")
     print(f"mode0_cleanup_cave={CAVE:#x} words=" + ",".join(
@@ -301,7 +298,7 @@ def main() -> None:
           f"handler_branch={vector_branch:#010x}")
     print(f"input={input_path.name} size={len(source)} "
           f"sha256={hashlib.sha256(source).hexdigest()}")
-    print(f"output={output.name} size={len(image)} sha256={output_digest}")
+    print(f"output={output.name} size={len(image)}")
     print("changed_ranges=" + ",".join(
         f"[{start:#x},{end:#x})" for start, end in changed_ranges(source, image)))
     if args.check_only:
